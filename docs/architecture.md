@@ -1,6 +1,6 @@
 # Swarm Brain: Architecture
 
-Status: M2, 2026-11-29. Section 10 proposals were approved with M0; their implementation status is noted there.
+Status: M3, 2026-11-29. Section 10 proposals were approved with M0; their implementation status is noted there.
 
 ## 1. Goal in one paragraph
 
@@ -211,6 +211,37 @@ M2 choices:
   backward pass on the summed losses; the two parameter sets are disjoint, so the gradients don't interact.
 - **Sizes at defaults:** actor about 103k parameters; centralized critic about 1.12M (2 attention blocks of
   width 256). The critic is used only in training.
+
+M3 choices:
+- **circle_swap radius:** spawn points are evenly spaced, so neighbours sit `2R·sin(π/N)` apart. When that
+  would fall below `spawn_min_separation` (0.3 m), R is raised to `R_min(N)`, for example 3.06 m at N = 64.
+  R is also capped so the circle stays 0.5 m inside the walls. The circle is centred in the arena with a random
+  phase, and all drones in a world share one height. Obstacles are not moved out of the way; the benchmark
+  uses none.
+- **Shared goal-task base:** goal_reach and circle_swap share one reward and termination implementation
+  (`tasks/base.py: GoalTask`).
+- **ORCA → sampling RVO (`baselines/orca.py`, name `rvo`):** this is the reciprocal-velocity-obstacle variant
+  from van den Berg et al. 2008. It scores about 200 candidate velocities by `w/ttc + |v − v_pref|`, plus a wall
+  penalty, in one batched op. It is not the ORCA linear program. If two drones are already inside the combined
+  radius, only candidates that close the gap are penalised. Without that rule, RVO crashed 23% of drones at
+  N = 8. `w_ttc = 2` and `margin = 0.15` were hand-tuned lightly on circle_swap at N = 8 and 32. APF and boids
+  use untuned textbook-style gains.
+- **Baselines see the actor's local observation.** All baselines read the same raw local observation as the
+  learned actor: K nearest heard neighbours, comm radius, loss and latency. The comparison is information-fair.
+- **Eval protocol:** every world plays exactly one episode from the same env seed for every method, so spawns,
+  goals, drops and noise are identical. The policy acts deterministically (the mean action).
+- **Metric definitions** (`eval/metrics.py`):
+  - success: reached the goal and never collided.
+  - reach: reached the goal (collisions allowed).
+  - collisions per drone-minute: rising edges of the collision flag, divided by alive drone-time.
+  - minimum separation: one sample per drone, its smallest centre distance to any other drone that was alive
+    at the start of the step. Reported as p05 / p50 / min.
+  - time to goal: first reach time, averaged over drones that reached.
+- **Viz:**
+  - `viz/record.py` stores frame 0 plus the pre-reset state after every step (taken from `info["final_state"]`).
+  - `render_mp4.py` draws a top view and a side view with matplotlib Agg and the imageio-ffmpeg binary.
+  - The replay viewer is one HTML file: three.js r128 from cdnjs with its own small orbit control, so no
+    second CDN. It loads JSON by file picker, drag and drop, or `?file=` when served over http.
 
 Original proposals:
 

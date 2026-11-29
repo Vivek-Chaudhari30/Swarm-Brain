@@ -36,6 +36,7 @@ from swarm_brain.sim.collision import pairwise
 from swarm_brain.sim.core import SwarmSim
 from swarm_brain.sim.sensors import add_noise, knn_neighbours, knn_obstacles
 from swarm_brain.tasks.base import Task
+from swarm_brain.tasks.circle_swap import CircleSwapTask
 from swarm_brain.tasks.goal_reach import GoalReachTask
 from swarm_brain.utils.seeding import make_generator
 
@@ -47,9 +48,10 @@ OBSTACLE_DIM = 3
 
 def make_task(cfg: DictConfig, sim: SwarmSim) -> Task:
     """Build the task named by ``cfg.name``."""
-    if cfg.name == "goal_reach":
-        return GoalReachTask(cfg, sim)
-    raise ValueError(f"unknown task {cfg.name!r} (circle_swap arrives in M3)")
+    tasks = {"goal_reach": GoalReachTask, "circle_swap": CircleSwapTask}
+    if cfg.name not in tasks:
+        raise ValueError(f"unknown task {cfg.name!r}; choose from {sorted(tasks)}")
+    return tasks[cfg.name](cfg, sim)
 
 
 class SwarmEnv:
@@ -125,6 +127,7 @@ class SwarmEnv:
             ``died`` ``[E, N]``, ``terminated`` / ``truncated`` / ``episode_done`` ``[E]``,
             ``collisions`` (dict of ``[E, N]`` bool), ``collision_counts`` (dict of ``[E]``),
             ``episode_return`` / ``episode_length`` ``[E]`` (valid where ``episode_done``),
+            ``success`` ``[E, N]`` (task success flags before auto-reset),
             ``episode_success`` / ``episode_collision_rate`` ``[E]`` (fraction of drones that
             reached their goal / collided at least once, valid where ``episode_done``),
             ``final_state`` ``[E, N, 13]`` (critic state before auto-reset), and ``final_obs`` if enabled.
@@ -164,6 +167,7 @@ class SwarmEnv:
             "collision_counts": flags.counts(),
             "episode_return": self.episode_return.clone(),
             "episode_length": self.t.clone(),
+            "success": self.task.success(self.sim),
             "episode_success": self.task.success(self.sim).float().mean(-1),
             "episode_collision_rate": self.episode_collided.float().mean(-1),
             "final_state": self.global_state(),

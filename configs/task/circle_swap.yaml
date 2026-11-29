@@ -1,8 +1,10 @@
 name: circle_swap
-episode_length: 400
+episode_length: 400               # policy steps (20 s)
 goal_radius: 0.1
-circle_radius_range: [1.0, 3.0]   # m [A]
+circle_radius_range: [1.0, 3.0]   # m [A]; raised automatically for large N (see CircleSwapTask)
 height_range: [0.8, 1.6]          # m [A]
+spawn_min_separation: 0.3         # m between neighbouring spawn points
+spawn_margin: 0.5                 # m, circle stays this far inside the walls
 reward:
   progress: 1.0
   reach_bonus: 10.0
