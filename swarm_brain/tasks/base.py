@@ -56,6 +56,10 @@ class Task(ABC):
         """Task-specific world termination ``[E]`` bool (time limits are handled by the env)."""
         return sim.alive.new_zeros(sim.num_envs)
 
+    def success(self, sim: SwarmSim) -> Tensor:
+        """``[E, N]`` bool per-drone success so far this episode (task-defined; default all False)."""
+        return sim.alive.new_zeros(sim.num_envs, sim.num_drones)
+
     def extra_obs(self, sim: SwarmSim) -> dict[str, Tensor]:
         """Optional extra per-drone observations ``{name: [E, N, D]}``, e.g. a mission-spec vector later."""
         return {}

@@ -59,6 +59,8 @@ class SwarmEnv:
         cfg: full composed config (uses ``cfg.sim``, ``cfg.task``, ``cfg.env``, ``cfg.seed``).
         device: torch device.
         num_envs, num_drones, seed: optional overrides of ``cfg.env.*`` / ``cfg.seed``.
+        final_obs: also return the full pre-reset observation as ``info["final_obs"]`` (needed only for
+            truncation bootstrapping with a local critic, i.e. IPPO; costs one extra observation pass).
     """
 
     def __init__(
@@ -68,11 +70,13 @@ class SwarmEnv:
         num_envs: int | None = None,
         num_drones: int | None = None,
         seed: int | None = None,
+        final_obs: bool = False,
     ) -> None:
         self.cfg = cfg
         self.device = torch.device(device)
         self.num_envs = int(num_envs if num_envs is not None else cfg.env.num_envs)
         self.num_drones = int(num_drones if num_drones is not None else cfg.env.num_drones)
+        self.final_obs = final_obs
         self.gen = make_generator(int(seed if seed is not None else cfg.seed), self.device)
 
         sc = cfg.sim
@@ -98,6 +102,7 @@ class SwarmEnv:
         self.t = torch.zeros(E, dtype=torch.long, device=self.device)
         self.prev_actions = torch.zeros(E, N, 3, device=self.device)
         self.episode_return = torch.zeros(E, device=self.device)
+        self.episode_collided = torch.zeros(E, N, dtype=torch.bool, device=self.device)
         self._eye = torch.eye(N, dtype=torch.bool, device=self.device)
 
     # ------------------------------------------------------------------ public API
@@ -120,7 +125,9 @@ class SwarmEnv:
             ``died`` ``[E, N]``, ``terminated`` / ``truncated`` / ``episode_done`` ``[E]``,
             ``collisions`` (dict of ``[E, N]`` bool), ``collision_counts`` (dict of ``[E]``),
             ``episode_return`` / ``episode_length`` ``[E]`` (valid where ``episode_done``),
-            ``final_state`` ``[E, N, 13]`` (critic state before auto-reset).
+            ``episode_success`` / ``episode_collision_rate`` ``[E]`` (fraction of drones that
+            reached their goal / collided at least once, valid where ``episode_done``),
+            ``final_state`` ``[E, N, 13]`` (critic state before auto-reset), and ``final_obs`` if enabled.
         """
         actions = actions.clamp(-1.0, 1.0)
         alive_before = self.sim.alive
@@ -139,6 +146,7 @@ class SwarmEnv:
         dones = done_env[:, None] | died
 
         self.episode_return = self.episode_return + rewards.mean(-1)
+        self.episode_collided = self.episode_collided | flags.any
         info: dict[str, Any] = {
             "alive": alive_before,
             "died": died,
@@ -156,8 +164,12 @@ class SwarmEnv:
             "collision_counts": flags.counts(),
             "episode_return": self.episode_return.clone(),
             "episode_length": self.t.clone(),
+            "episode_success": self.task.success(self.sim).float().mean(-1),
+            "episode_collision_rate": self.episode_collided.float().mean(-1),
             "final_state": self.global_state(),
         }
+        if self.final_obs:
+            info["final_obs"] = self._observe(peek=True)
 
         self._reset_worlds(done_env)
         obs = self._observe(reset_mask=done_env)
@@ -177,16 +189,20 @@ class SwarmEnv:
         self.task.reset(self.sim, mask)
         self.t = torch.where(mask, torch.zeros_like(self.t), self.t)
         self.episode_return = torch.where(mask, torch.zeros_like(self.episode_return), self.episode_return)
+        self.episode_collided = self.episode_collided & ~mask[:, None]
         self.prev_actions = torch.where(
             mask[:, None, None], torch.zeros_like(self.prev_actions), self.prev_actions
         )
 
-    def _observe(self, reset_mask: Tensor | None = None) -> dict[str, Tensor]:
-        """Build the observation dict (see module docstring)."""
+    def _observe(self, reset_mask: Tensor | None = None, peek: bool = False) -> dict[str, Tensor]:
+        """Build the observation dict (see module docstring). ``peek`` leaves the comm buffer untouched."""
         s = self.sim
         pos, vel, alive = s.pos, s.vel, s.alive
         _, dist = pairwise(pos)
-        msg = self.comm.step(pos, vel, dist, alive, self.gen, reset_mask=reset_mask)
+        if peek:
+            msg = self.comm.peek(pos, vel, dist, alive, self.gen)
+        else:
+            msg = self.comm.step(pos, vel, dist, alive, self.gen, reset_mask=reset_mask)
 
         # Neighbours: senders' (possibly delayed) broadcast relative to the receiver's current state.
         rel_pos = msg.pos[:, None, :, :] - pos[:, :, None, :]  # [E, N(i), N(j), 3]

@@ -1,7 +1,15 @@
 """goal_reach: every drone gets its own random goal.
 
-M1 PLACEHOLDER. Reward = ``progress * (d_prev - d) + collision * any_collision`` per drone. The full M2
-reward adds the reach bonus and the action-smoothness penalty (coefficients already in the config).
+Per-drone reward each policy step (coefficients from ``task.reward``)::
+
+    progress    * (d_prev - d)                 # metres closed toward the goal this step
+  + reach_bonus * [first step with d < goal_radius]   # paid once per drone per episode
+  + collision   * [any physical collision this step]  # coefficient is negative
+  + action_smoothness * ||a_t - a_{t-1}||^2    # coefficient is negative; a in [-1, 1]^3
+
+A drone that reached its goal keeps flying (and keeps receiving the progress term, which then rewards
+holding position). The world terminates when every drone has reached its goal or died
+(``terminated``); otherwise it is truncated at ``episode_length``.
 """
 
 from __future__ import annotations
@@ -33,6 +41,8 @@ class GoalReachTask(Task):
         self.goal_radius = float(cfg.goal_radius)
         self.w_progress = float(cfg.reward.progress)
         self.w_collision = float(cfg.reward.collision)
+        self.w_reach = float(cfg.reward.reach_bonus)
+        self.w_smooth = float(cfg.reward.action_smoothness)
 
         sp = cfg.spawn
         spacing = float(sp.spacing)
@@ -48,6 +58,7 @@ class GoalReachTask(Task):
         E, N = sim.num_envs, sim.num_drones
         self.goals = torch.zeros(E, N, 3, device=sim.device)
         self.prev_dist = torch.zeros(E, N, device=sim.device)
+        self.reached = torch.zeros(E, N, dtype=torch.bool, device=sim.device)
 
     def _sample(self, sim: SwarmSim) -> Tensor:
         return sample_grid_positions(
@@ -70,6 +81,7 @@ class GoalReachTask(Task):
         self.goals = torch.where(env_mask[:, None, None], self._sample(sim), self.goals)
         dist = torch.linalg.vector_norm(self.goals - sim.pos, dim=-1)
         self.prev_dist = torch.where(env_mask[:, None], dist, self.prev_dist)
+        self.reached = torch.where(env_mask[:, None], torch.zeros_like(self.reached), self.reached)
 
     def reward(
         self,
@@ -79,8 +91,24 @@ class GoalReachTask(Task):
         collisions: CollisionFlags,
         alive_before: Tensor,
     ) -> Tensor:
-        """``[E, N]`` placeholder reward (progress + collision); zero for drones dead before the step."""
+        """``[E, N]`` reward (see module docstring); zero for drones dead before the step."""
         dist = torch.linalg.vector_norm(self.goals - sim.pos, dim=-1)
-        r = self.w_progress * (self.prev_dist - dist) + self.w_collision * collisions.any.float()
+        newly = (dist < self.goal_radius) & ~self.reached & alive_before
+        self.reached = self.reached | newly
+        smooth = (actions - prev_actions).pow(2).sum(-1)
+        r = (
+            self.w_progress * (self.prev_dist - dist)
+            + self.w_reach * newly.float()
+            + self.w_collision * collisions.any.float()
+            + self.w_smooth * smooth
+        )
         self.prev_dist = dist
         return r * alive_before.float()
+
+    def success(self, sim: SwarmSim) -> Tensor:
+        """``[E, N]`` bool: drone has reached its goal this episode."""
+        return self.reached
+
+    def terminated(self, sim: SwarmSim) -> Tensor:
+        """``[E]`` bool: every drone has reached its goal or died."""
+        return (self.reached | ~sim.alive).all(-1)

@@ -1,6 +1,6 @@
 # Swarm Brain: Architecture
 
-Status: M1, 2026-11-28. Section 10 proposals were approved with M0; their implementation status is noted there.
+Status: M2, 2026-11-29. Section 10 proposals were approved with M0; their implementation status is noted there.
 
 ## 1. Goal in one paragraph
 
@@ -187,6 +187,30 @@ Additional M1 choices:
 - Auto-reset is branch-free: masked `torch.where` runs every step, with no `.any()` sync.
 - Placeholder goal_reach reward (M1 only): progress + collision penalty. The reach bonus and smoothness come in M2.
 - Comm delivery is decided at send time, from distance at send time, and is delayed together with the state.
+
+M2 choices:
+- **Minibatching:** minibatches are drawn over world-steps `(t, e)` and carry all N drones. The brief says to
+  flatten `[T·E·N]`. Both visit every drone sample exactly once per epoch, but the centralized critic has to
+  see the whole swarm of a world-step to attend over it.
+- **goal_reach reward** (full brief version): progress `d_prev − d` + reach bonus (paid once per drone per
+  episode) + collision penalty + smoothness `−||a_t − a_{t−1}||²`. A drone that has reached its goal keeps
+  flying. The world **terminates when every drone has reached its goal or died**; otherwise it is truncated at
+  `episode_length`. The brief doesn't say when a goal_reach episode ends; this is my choice.
+- **Truncation bootstrapping:** each step adds `γ·V(s_final)` to the reward of drones that are still alive in a
+  truncated world, so `done` in GAE always means "no bootstrap". MAPPO evaluates the critic on
+  `info["final_state"]`. IPPO needs a full pre-reset local observation, so the env computes one with
+  `final_obs=True`, which peeks at the comm buffer without changing it.
+- **Actor:** Gaussian over pre-squash `u` with a state-independent `log_std`, then `a = tanh(u)`. The buffer
+  stores `u`, so log-probs are exact. The entropy bonus uses the Gaussian entropy, since the squashed
+  distribution has no closed form.
+- **Normalizers:** obs running mean/std per feature for `self`, `neighbours`, `obstacles` and `state`. Padded
+  slots and dead drones are excluded. The stats live inside the actor and critic modules, so they are saved
+  in checkpoints and ONNX exports. They are updated *after* each PPO update, so stored log-probs stay
+  consistent. Value targets use a running mean/std, and the critic predicts normalized values.
+- **Optimizers:** separate Adam optimizers for actor and critic, each with its own gradient-norm clipping. One
+  backward pass on the summed losses; the two parameter sets are disjoint, so the gradients don't interact.
+- **Sizes at defaults:** actor about 103k parameters; centralized critic about 1.12M (2 attention blocks of
+  width 256). The critic is used only in training.
 
 Original proposals:
 

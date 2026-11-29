@@ -104,6 +104,14 @@ class CommNetwork:
         s = self._states[slot]
         return CommOutput(pos=s[..., :3], vel=s[..., 3:], received=self._received[slot])
 
+    def peek(self, pos: Tensor, vel: Tensor, dist: Tensor, alive: Tensor, gen: torch.Generator) -> CommOutput:
+        """What ``step`` would return, without mutating the buffer (used for pre-reset final observations)."""
+        if self.latency_steps == 0:
+            return CommOutput(pos=pos, vel=vel, received=self.compute_received(dist, alive, gen))
+        slot = (self._ptr + 1) % (self.latency_steps + 1)  # oldest slot after a hypothetical push
+        s = self._states[slot]
+        return CommOutput(pos=s[..., :3], vel=s[..., 3:], received=self._received[slot])
+
     def step(
         self,
         pos: Tensor,
