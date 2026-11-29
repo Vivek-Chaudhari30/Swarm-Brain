@@ -1,6 +1,6 @@
 # Swarm Brain: Architecture
 
-Status: M3, 2026-11-29. Section 10 proposals were approved with M0; their implementation status is noted there.
+Status: M4, 2026-11-29. Section 10 proposals were approved with M0; their implementation status is noted there.
 
 ## 1. Goal in one paragraph
 
@@ -242,6 +242,13 @@ M3 choices:
   - `render_mp4.py` draws a top view and a side view with matplotlib Agg and the imageio-ffmpeg binary.
   - The replay viewer is one HTML file: three.js r128 from cdnjs with its own small orbit control, so no
     second CDN. It loads JSON by file picker, drag and drop, or `?file=` when served over http.
+
+M4 choices:
+- `eval/scaling.py` (`python -m swarm_brain.eval.scaling`) sweeps `--sweep n` or `--sweep loss` for one
+  checkpoint plus the baselines. Each point is a full `evaluate` run with the same seed for every method. It
+  writes JSON, a markdown table, a three-panel plot (success, collisions per drone-minute, time to goal), and
+  optionally appends to the experiments log. The brief's `scripts/` list has no sweep script, so this is a
+  module CLI rather than a new script.
 
 Original proposals:
 

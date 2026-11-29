@@ -66,3 +66,66 @@ Notes:
 - Caveats: one training seed and one eval seed. The RVO gains were hand-tuned lightly on this task. The policy
   trained on the same task distribution (different random stream). This is not yet a generalization result;
   that is M4.
+
+## 2026-11-29 — sweep: circle_swap, N
+- Command: `python -m swarm_brain.eval.scaling --checkpoint runs/2026-11-29_01-09-59_m3_circle_swap_n8/checkpoints/latest.pt --task circle_swap --sweep n --values 4,8,16,32,64 --num_envs 256 --device mps --name m4_n_sweep --log docs/experiments.md`
+- Git: 7b84669 (dirty); device mps; 256 episodes per point and method, seed 12345; outputs `runs/sweep_2026-11-29_01-27-49_m4_n_sweep`; plot `runs/sweep_2026-11-29_01-27-49_m4_n_sweep/n.png`
+- Cells: success / fraction of drones that collided / collisions per drone-minute / mean time to goal
+
+| num_drones | mappo (trained N=8) success / collided / coll/min / ttg | rvo success / collided / coll/min / ttg | apf success / collided / coll/min / ttg | boids success / collided / coll/min / ttg |
+|---|---|---|---|---|
+| 4 | 1.000 / 0.000 / 0.000 / 4.8s | 1.000 / 0.000 / 0.000 / 4.5s | 1.000 / 0.000 / 0.000 / 12.9s | 1.000 / 0.000 / 0.000 / 11.2s |
+| 8 | 1.000 / 0.000 / 0.000 / 4.8s | 0.999 / 0.001 / 0.011 / 4.8s | 0.984 / 0.000 / 0.000 / 16.1s | 0.932 / 0.068 / 0.321 / 12.0s |
+| 16 | 0.842 / 0.158 / 1.793 / 5.0s | 0.985 / 0.015 / 0.148 / 5.3s | 0.966 / 0.000 / 0.000 / 12.7s | 0.790 / 0.196 / 1.046 / 9.7s |
+| 32 | 0.585 / 0.415 / 5.367 / 5.3s | 0.958 / 0.042 / 0.364 / 6.0s | 0.646 / 0.000 / 0.000 / 15.3s | 0.446 / 0.503 / 2.915 / 8.9s |
+| 64 | 0.541 / 0.459 / 4.260 / 7.4s | 0.910 / 0.090 / 0.573 / 8.4s | 0.105 / 0.000 / 0.000 / 18.5s | 0.347 / 0.609 / 3.429 / 11.9s |
+
+## 2026-11-29 — sweep: circle_swap, packet loss (N=8)
+- Command: `python -m swarm_brain.eval.scaling --checkpoint runs/2026-11-29_01-09-59_m3_circle_swap_n8/checkpoints/latest.pt --task circle_swap --sweep loss --values 0,0.1,0.2,0.3,0.4,0.5 --num_drones 8 --num_envs 256 --device mps --name m4_loss_sweep --log docs/experiments.md`
+- Git: 7b84669 (dirty); device mps; 256 episodes per point and method, seed 12345; outputs `runs/sweep_2026-11-29_01-29-55_m4_loss_sweep`; plot `runs/sweep_2026-11-29_01-29-55_m4_loss_sweep/loss.png`
+- Cells: success / fraction of drones that collided / collisions per drone-minute / mean time to goal
+
+| packet_loss | mappo (trained N=8) success / collided / coll/min / ttg | rvo success / collided / coll/min / ttg | apf success / collided / coll/min / ttg | boids success / collided / coll/min / ttg |
+|---|---|---|---|---|
+| 0 | 1.000 / 0.000 / 0.000 / 4.8s | 0.999 / 0.001 / 0.011 / 4.8s | 0.984 / 0.000 / 0.000 / 16.1s | 0.932 / 0.068 / 0.321 / 12.0s |
+| 0.1 | 0.998 / 0.002 / 0.021 / 4.8s | 0.995 / 0.005 / 0.058 / 4.8s | 1.000 / 0.000 / 0.000 / 7.8s | 0.979 / 0.021 / 0.167 / 7.2s |
+| 0.2 | 0.996 / 0.004 / 0.042 / 4.8s | 0.979 / 0.021 / 0.258 / 4.8s | 0.997 / 0.003 / 0.020 / 7.8s | 0.926 / 0.074 / 0.621 / 6.8s |
+| 0.3 | 0.999 / 0.001 / 0.010 / 4.8s | 0.931 / 0.069 / 0.865 / 4.7s | 0.981 / 0.019 / 0.127 / 7.7s | 0.845 / 0.155 / 1.419 / 6.6s |
+| 0.4 | 0.998 / 0.002 / 0.021 / 4.8s | 0.830 / 0.170 / 2.292 / 4.7s | 0.919 / 0.081 / 0.586 / 7.6s | 0.653 / 0.347 / 3.865 / 6.1s |
+| 0.5 | 0.997 / 0.003 / 0.032 / 4.8s | 0.694 / 0.306 / 4.538 / 4.6s | 0.803 / 0.197 / 1.638 / 7.2s | 0.419 / 0.581 / 8.586 / 5.6s |
+
+### 2026-11-29 — M4 interpretation (checkpoint `runs/2026-11-29_01-09-59_m3_circle_swap_n8`, trained at N=8 with no packet loss)
+Plots: `docs/figures/m4_n_sweep.png`, `docs/figures/m4_loss_sweep.png`.
+
+**Swarm size: does not generalize past N=8.** The policy matches RVO at N=4 and N=8 (success 1.000).
+- N=16: 16% of drones collide (1.8 collisions per drone-minute).
+- N=32 and 64: more than 40% collide, so the research bet fails as trained.
+- RVO degrades gracefully: 0.91 success at N=64.
+- APF never collides but deadlocks in dense swarms: 0.10 success at N=64, with episodes timing out.
+- Caveat on the comparison: at N=64 the circle radius is forced up to 3.06 m, so the geometry also changes.
+  But N=16 and N=32 use the same 1–3 m radius range as training, and the policy already fails there.
+
+**Packet loss: robust at N=8.** Success stays at 0.996 or higher from 0 to 50% loss, even though training used
+no loss. RVO falls from 0.999 to 0.694 and boids from 0.93 to 0.42 at 50% loss.
+
+**Why the loss robustness? A no-comms ablation** (N=8, 256 episodes; one-off check, not a script):
+
+| comm | success | collided | min sep p05 |
+|---|---|---|---|
+| normal | 1.000 | 0.000 | 0.175 m |
+| 90% loss | 0.917 | 0.083 | 0.097 m |
+| 100% loss (no neighbour info at all) | 0.755 | 0.245 | 0.091 m |
+
+At N=16 the same three rows give 0.842, 0.739 and 0.579.
+
+So about three quarters of the N=8 success comes from a learned open-loop convention. Drones fan out
+vertically (mean max |Δz| = 0.64 m) and laterally (mean max sideways deviation = 1.3 m, with no left/right
+preference: 52% left). Neighbour messages close the remaining gap, and with the default select-among-received
+sensor even a few received messages are enough. That convention runs out of room as the swarm gets denser,
+which fits the collapse at N ≥ 16.
+
+**Possible next steps.** These change the training setup; nothing has been run.
+1. Train on randomized N (for example 4–32) or randomized circle radius, so the policy sees dense traffic.
+2. Train with packet loss and observation noise, so it relies on perception rather than conventions.
+3. Turn on the safety-ellipsoid near-miss penalty.
+4. Train more seeds at N=8 to check that this failure is systematic.
