@@ -1,7 +1,6 @@
 # Swarm Brain: Architecture
 
-Status: M0 draft, 2026-11-28. Items marked **[OPEN]** need a decision from the researcher before the
-milestone that uses them (see section 10).
+Status: M1, 2026-11-28. Section 10 proposals were approved with M0; their implementation status is noted there.
 
 ## 1. Goal in one paragraph
 
@@ -166,9 +165,30 @@ M0 scaffold & docs → M1 sim/comm/env + benchmark → M2 policy/MAPPO, reward c
 E=64, N=4) → M3 circle_swap, baselines, metrics, viz, eval table → M4 scaling (N = 4..64) and packet loss
 (0–50%) evals. Stop and report after each.
 
-## 10. Proposed deviations and open questions
+## 10. Deviations from the brief (approved with M0)
 
-Nothing below is implemented until approved. Defaults in **bold** are what I will build if you agree.
+Implementation status after M1:
+- §10.1 and §10.2 are in the self observation: 16 dims = vel 3, goal offset 3, height 1, clipped face
+  distances 6 (`sensors.wall_clip`), previous action 3.
+- §10.3: `sensors.select_among_received: true` (default). `false` gives the brief's mask-after-topk; both tested.
+- §10.4: `drone.safety_ellipsoid` (off by default) produces a `near_miss` flag. It is not a physical collision.
+- §10.6: `controller.drag_feedforward: true`.
+- §10.7: `comm.latency_steps` counts policy steps. Neighbour features are `delayed p_j − current p_i`.
+- §10.8: dead drones are frozen with zero velocity. Comm, sensing and collisions all ignore them.
+- §10.9: `planar` zeroes the z component of commands and wind.
+
+Additional M1 choices:
+- Speed limit: the tracker clips the commanded velocity's norm to `v_max`. Actions are in `[-1,1]^3` × `v_max`,
+  so a diagonal action like (1,1,1) gets clipped to `v_max` instead of reaching `√3·v_max`.
+- Collisions are checked every physics substep. A drone dies in the substep where it first collides.
+- Spawns and goals come from a jittered grid with distinct cells, chosen by `topk` over random keys. This gives a
+  guaranteed minimum separation at a fixed cost with no rejection loop, so auto-reset never needs a host sync.
+  Cells blocked by obstacles rank last.
+- Auto-reset is branch-free: masked `torch.where` runs every step, with no `.any()` sync.
+- Placeholder goal_reach reward (M1 only): progress + collision penalty. The reach bonus and smoothness come in M2.
+- Comm delivery is decided at send time, from distance at send time, and is delayed together with the state.
+
+Original proposals:
 
 1. **[OPEN] Drones cannot see the ground or walls.** Ground and out-of-bounds are failure modes, but the
    observation has no altitude or bounds information, so those collisions are unobservable.

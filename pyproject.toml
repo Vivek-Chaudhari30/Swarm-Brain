@@ -37,9 +37,14 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "NPY", "RUF"]
-ignore = ["RUF001", "RUF002", "RUF003"]  # allow unicode (×, λ, γ) in docs and docstrings
+ignore = [
+    "RUF001", "RUF002", "RUF003",  # allow unicode (×, λ, γ) in docs and docstrings
+    "E741",                        # tensor-shape names like O (obstacle slots) are conventional here
+    "NPY002",                      # global np.random.seed is intentional in seed_everything
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+pythonpath = ["."]
 timeout = 300

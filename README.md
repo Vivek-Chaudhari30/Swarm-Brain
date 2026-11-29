@@ -4,7 +4,7 @@ GPU-first multi-agent reinforcement learning for drone swarms. One small policy,
 trained with MAPPO and a centralized critic in a batched pure-PyTorch simulator. The research bet: train on
 8 drones, run unchanged on 4–64 drones and under packet loss. Simulation first; real Crazyflies later.
 
-**Status:** M0 (scaffold). See `docs/architecture.md` for the design and milestones, and
+**Status:** M1 (simulator, comm, env, benchmark). See `docs/architecture.md` for the design and milestones, and
 `docs/experiments.md` for the run log.
 
 ## Install

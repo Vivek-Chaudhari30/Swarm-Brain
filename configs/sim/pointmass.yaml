@@ -15,6 +15,7 @@ controller:             # control/velocity_tracker.py
   tau: 0.2              # s, first-order lag time constant [A]
   a_max: 4.0            # m/s^2 [A]
   v_max: 1.0            # m/s, also the action scale [A]
+  drag_feedforward: true  # compensate nominal drag (architecture.md §10.6)
 
 world:
   bounds_min: [-5.0, -5.0, 0.0]   # m [A]
@@ -37,6 +38,8 @@ collision:
   terminate: drone      # drone | episode | none
 
 sensors:
+  select_among_received: true  # §10.3: rank K nearest among received messages only
+  wall_clip: 2.0        # m, clip for distances to arena faces in the self obs (§10.1)
   num_neighbours: 6     # K
   num_obstacles: 4      # M
   noise_std:
