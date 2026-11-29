@@ -1,0 +1,17 @@
+name: mappo
+critic: centralized     # centralized (MAPPO) | local (IPPO)
+total_agent_steps: 200_000_000
+rollout_length: 32      # T
+epochs: 4
+num_minibatches: 4
+lr: 3.0e-4
+lr_decay: linear
+gamma: 0.99
+gae_lambda: 0.95
+clip: 0.2
+value_clip: 0.2
+value_coef: 0.5
+entropy_coef: 0.005
+max_grad_norm: 0.5
+normalize_obs: true
+normalize_value: true

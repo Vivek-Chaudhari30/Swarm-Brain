@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "swarm-brain"
+version = "0.0.1"
+description = "GPU-first multi-agent RL (MAPPO, CTDE) for drone swarm coordination"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "torch>=2.3",
+    "numpy>=1.26",
+    "hydra-core>=1.3",
+    "omegaconf>=2.3",
+    "tensorboard>=2.15",
+    "matplotlib>=3.8",
+    "imageio>=2.34",
+    "imageio-ffmpeg>=0.5",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-timeout>=2.3", "ruff>=0.6"]
+wandb = ["wandb>=0.17"]
+deploy = ["onnx>=1.16", "onnxruntime>=1.18"]
+
+[tool.setuptools.packages.find]
+include = ["swarm_brain*"]
+
+[tool.setuptools.package-data]
+"swarm_brain.viz" = ["replay_viewer/*.html"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "NPY", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # allow unicode (×, λ, γ) in docs and docstrings
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+timeout = 300

@@ -1,0 +1,5 @@
+defaults:
+  - mappo
+  - _self_
+name: ippo
+critic: local

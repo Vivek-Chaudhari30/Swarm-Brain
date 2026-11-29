@@ -1,0 +1,1 @@
+"""Inter-drone communication model."""

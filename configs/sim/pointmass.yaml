@@ -1,0 +1,52 @@
+# Phase 1 point-mass simulator.
+physics_dt: 0.01        # s
+decimation: 5           # policy at 20 Hz
+planar: false           # hook for a 2.5D fixed-altitude variant (architecture.md §10.9); off = brief
+
+drone:
+  radius: 0.05          # m, Crazyflie scale (physical collision sphere)
+  drag: 0.3             # 1/s, linear drag coefficient [A]
+  safety_ellipsoid:     # architecture.md §10.4, [OPEN]; used only for penalty/metrics if enabled
+    enabled: false
+    horizontal: 0.12
+    vertical: 0.30
+
+controller:             # control/velocity_tracker.py
+  tau: 0.2              # s, first-order lag time constant [A]
+  a_max: 4.0            # m/s^2 [A]
+  v_max: 1.0            # m/s, also the action scale [A]
+
+world:
+  bounds_min: [-5.0, -5.0, 0.0]   # m [A]
+  bounds_max: [5.0, 5.0, 3.0]
+  obstacles:
+    max_count: 0        # O slots per world; 0 = none
+    count_range: [0, 0]
+    radius_range: [0.1, 0.3]
+  wind:
+    enabled: false
+    theta: 1.0          # OU mean reversion, 1/s
+    sigma: 0.1          # OU noise scale, m/s^2
+    mu: [0.0, 0.0, 0.0]
+
+collision:
+  drone_drone: true
+  drone_obstacle: true
+  ground: true
+  out_of_bounds: true
+  terminate: drone      # drone | episode | none
+
+sensors:
+  num_neighbours: 6     # K
+  num_obstacles: 4      # M
+  noise_std:
+    self_vel: 0.0
+    goal: 0.0
+    neighbour_pos: 0.0
+    neighbour_vel: 0.0
+    obstacle: 0.0
+
+comm:
+  radius: 2.0           # m [A]
+  packet_loss: 0.0      # per-message drop probability
+  latency_steps: 0      # whole policy steps (architecture.md §10.7)

@@ -1,0 +1,9 @@
+name: goal_reach
+episode_length: 400     # policy steps (20 s at 20 Hz) [A]
+goal_radius: 0.1        # m, reached when within [A]
+spawn_min_separation: 0.3
+reward:
+  progress: 1.0
+  reach_bonus: 10.0
+  collision: -10.0
+  action_smoothness: -0.05

@@ -1,0 +1,6 @@
+hidden: 128
+embed: 64
+heads: 4
+init_log_std: -0.5
+critic_hidden: 256
+critic_layers: 2        # self-attention blocks over drones

@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Large outputs
+runs/
+outputs/
+multirun/
+videos/
+checkpoints/
+*.pt
+*.ckpt
+*.onnx
+*.mp4
+*.npz
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

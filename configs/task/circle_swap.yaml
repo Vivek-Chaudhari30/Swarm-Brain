@@ -1,0 +1,10 @@
+name: circle_swap
+episode_length: 400
+goal_radius: 0.1
+circle_radius_range: [1.0, 3.0]   # m [A]
+height_range: [0.8, 1.6]          # m [A]
+reward:
+  progress: 1.0
+  reach_bonus: 10.0
+  collision: -10.0
+  action_smoothness: -0.05

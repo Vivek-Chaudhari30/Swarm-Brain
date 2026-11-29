@@ -1,0 +1,28 @@
+# Swarm Brain root config. Values tagged [A] are engineering guesses awaiting the researcher's review.
+defaults:
+  - sim: pointmass
+  - task: goal_reach
+  - algo: mappo
+  - policy: attention
+  - _self_
+
+name: dev
+seed: 0
+device: auto            # auto -> cuda > mps > cpu
+
+env:
+  num_envs: 2048        # E
+  num_drones: 8         # N
+
+logging:
+  tensorboard: true
+  wandb: false
+  wandb_project: swarm-brain
+  log_interval: 1       # PPO iterations
+  checkpoint_interval: 50
+
+hydra:
+  run:
+    dir: runs/${now:%Y-%m-%d_%H-%M-%S}_${name}
+  job:
+    chdir: false
