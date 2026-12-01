@@ -250,6 +250,15 @@ M4 choices:
   optionally appends to the experiments log. The brief's `scripts/` list has no sweep script, so this is a
   module CLI rather than a new script.
 
+Randomized-N training (2026-11-30, approved by the researcher):
+- `task.active_drones: [lo, hi]` (default `null`, meaning all N): every reset draws an active count per world
+  (`U{lo..hi}`). Active drones take slots `0..n−1`; the remaining slots are marked not alive for the whole
+  episode and parked 5 m below ground. Comm, sensing, collisions, reward, loss masks and critic attention
+  already ignore non-alive drones, so one batched env trains on many swarm sizes with no shape changes.
+  circle_swap spaces its drones by the per-world count and applies the separation rule per world.
+  Episode success and collision rates are computed over active drones only.
+- Training throughput counts slot-steps, inactive slots included.
+
 Original proposals:
 
 1. **[OPEN] Drones cannot see the ground or walls.** Ground and out-of-bounds are failure modes, but the

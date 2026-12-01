@@ -58,6 +58,10 @@ class Task(ABC):
         """Task-specific world termination ``[E]`` bool (time limits are handled by the env)."""
         return sim.alive.new_zeros(sim.num_envs)
 
+    def active_mask(self, sim: SwarmSim) -> Tensor:
+        """``[E, N]`` bool: drone slots that take part in the current episode (default: all)."""
+        return sim.alive.new_ones(sim.num_envs, sim.num_drones)
+
     def success(self, sim: SwarmSim) -> Tensor:
         """``[E, N]`` bool per-drone success so far this episode (task-defined; default all False)."""
         return sim.alive.new_zeros(sim.num_envs, sim.num_drones)
@@ -70,8 +74,13 @@ class Task(ABC):
 class GoalTask(Task):
     """Shared logic for tasks where every drone flies to its own goal (goal_reach, circle_swap).
 
-    Subclasses implement ``sample_episode(sim) -> (spawn [E, N, 3], goals [E, N, 3])``. ``spawn`` caches the
-    goals drawn together with the spawn points; ``reset`` installs them for the masked worlds.
+    Subclasses implement ``sample_episode(sim, counts) -> (spawn [E, N, 3], goals [E, N, 3])``.
+    ``spawn`` caches the goals drawn with the spawn points; ``reset`` installs them for the masked worlds.
+
+    **Variable swarm size** (``task.active_drones: [lo, hi]``, default ``null`` = all N): each reset draws an
+    active count ``n_e ~ U{lo..hi}`` per world; slots ``i >= n_e`` are inactive for the whole episode. The env
+    marks them not alive, so they are invisible to comm, sensing, collisions, rewards, loss and critic.
+    Inactive slots are parked 5 m below the ground. This lets one batched env train on many swarm sizes.
 
     Per-drone reward each policy step (coefficients from ``task.reward``)::
 
@@ -101,20 +110,53 @@ class GoalTask(Task):
         self.prev_dist = torch.zeros(E, N, device=sim.device)
         self.reached = torch.zeros(E, N, dtype=torch.bool, device=sim.device)
         self._pending_goals: Tensor | None = None
+        ad = cfg.get("active_drones", None)
+        self.active_range = None if ad is None else (int(ad[0]), int(ad[1]))
+        if self.active_range is not None and not (1 <= self.active_range[0] <= self.active_range[1] <= N):
+            raise ValueError(f"task.active_drones must satisfy 1 <= lo <= hi <= num_drones={N}")
+        self.max_active = N if self.active_range is None else self.active_range[1]
+        self.active = torch.ones(E, N, dtype=torch.bool, device=sim.device)
+        self._pending_active: Tensor | None = None
 
     @abstractmethod
-    def sample_episode(self, sim: SwarmSim) -> tuple[Tensor, Tensor]:
-        """Fresh ``(spawn, goals)`` for every world, each ``[E, N, 3]`` (only masked rows get used)."""
+    def sample_episode(self, sim: SwarmSim, counts: Tensor) -> tuple[Tensor, Tensor]:
+        """Fresh ``(spawn, goals)`` for every world, each ``[E, N, 3]`` (only masked rows get used).
+
+        Args:
+            counts: ``[E]`` int64 active drones per world; only slots ``i < counts[e]`` need valid values.
+        """
+
+    def sample_counts(self, sim: SwarmSim) -> Tensor:
+        """``[E]`` int64 active-drone counts for new episodes."""
+        E, N = sim.num_envs, sim.num_drones
+        if self.active_range is None:
+            return torch.full((E,), N, dtype=torch.long, device=sim.device)
+        lo, hi = self.active_range
+        return torch.randint(lo, hi + 1, (E,), generator=sim.gen, device=sim.device)
 
     def spawn(self, sim: SwarmSim) -> Tensor:
-        """``[E, N, 3]`` spawn positions (goals drawn alongside are kept for ``reset``)."""
-        pos, self._pending_goals = self.sample_episode(sim)
-        return pos
+        """``[E, N, 3]`` spawn positions; goals and the active mask drawn alongside are kept for ``reset``."""
+        counts = self.sample_counts(sim)
+        active = torch.arange(sim.num_drones, device=sim.device)[None, :] < counts[:, None]  # [E, N]
+        pos, goals = self.sample_episode(sim, counts)
+        park = torch.zeros_like(pos)
+        park[..., 2] = -5.0
+        a3 = active[..., None]
+        self._pending_goals = torch.where(a3, goals, park)
+        self._pending_active = active
+        return torch.where(a3, pos, park)
+
+    def active_mask(self, sim: SwarmSim) -> Tensor:
+        """``[E, N]`` bool active slots of the current episodes."""
+        return self.active
 
     def reset(self, sim: SwarmSim, env_mask: Tensor) -> None:
         """Install new goals for masked worlds; re-baseline the progress distance; clear ``reached``."""
-        goals = self._pending_goals if self._pending_goals is not None else self.sample_episode(sim)[1]
-        self._pending_goals = None
+        if self._pending_goals is None:
+            self.spawn(sim)
+        goals, active = self._pending_goals, self._pending_active
+        self._pending_goals = self._pending_active = None
+        self.active = torch.where(env_mask[:, None], active, self.active)
         self.goals = torch.where(env_mask[:, None, None], goals, self.goals)
         dist = torch.linalg.vector_norm(self.goals - sim.pos, dim=-1)
         self.prev_dist = torch.where(env_mask[:, None], dist, self.prev_dist)

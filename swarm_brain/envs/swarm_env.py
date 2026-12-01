@@ -168,8 +168,8 @@ class SwarmEnv:
             "episode_return": self.episode_return.clone(),
             "episode_length": self.t.clone(),
             "success": self.task.success(self.sim),
-            "episode_success": self.task.success(self.sim).float().mean(-1),
-            "episode_collision_rate": self.episode_collided.float().mean(-1),
+            "episode_success": self._active_frac(self.task.success(self.sim)),
+            "episode_collision_rate": self._active_frac(self.episode_collided),
             "final_state": self.global_state(),
         }
         if self.final_obs:
@@ -187,10 +187,17 @@ class SwarmEnv:
         )
 
     # ------------------------------------------------------------------ internals
+    def _active_frac(self, flags: Tensor) -> Tensor:
+        """``[E]`` fraction of the active drone slots where ``flags [E, N]`` is set."""
+        active = self.task.active_mask(self.sim)
+        return (flags & active).float().sum(-1) / active.float().sum(-1).clamp(min=1.0)
+
     def _reset_worlds(self, mask: Tensor) -> None:
         """Masked reset of sim, task and env bookkeeping (branch-free: no host sync)."""
         self.sim.reset(mask, init_pos=self.task.spawn)
         self.task.reset(self.sim, mask)
+        # inactive slots (variable swarm size) are never alive in this episode
+        self.sim.alive = torch.where(mask[:, None], self.task.active_mask(self.sim), self.sim.alive)
         self.t = torch.where(mask, torch.zeros_like(self.t), self.t)
         self.episode_return = torch.where(mask, torch.zeros_like(self.episode_return), self.episode_return)
         self.episode_collided = self.episode_collided & ~mask[:, None]

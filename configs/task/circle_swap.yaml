@@ -1,4 +1,5 @@
 name: circle_swap
+active_drones: null              # [lo, hi] = random active swarm size per episode (randomized-N training)
 episode_length: 400               # policy steps (20 s)
 goal_radius: 0.1
 circle_radius_range: [1.0, 3.0]   # m [A]; raised automatically for large N (see CircleSwapTask)

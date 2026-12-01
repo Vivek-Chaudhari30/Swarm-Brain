@@ -170,10 +170,14 @@ def main() -> None:
     if args.checkpoint:
         actor, train_cfg = load_actor(args.checkpoint, device)
         act = policy_act_fn(actor)
-        label = f"mappo (trained N={train_cfg.env.num_drones})"
+        ad = train_cfg.task.get("active_drones", None)
+        trained_n = f"{ad[0]}-{ad[1]}" if ad is not None else str(train_cfg.env.num_drones)
+        label = f"mappo (trained N={trained_n})"
         methods[label] = lambda cfg, act=act: act
         train_value = (
-            float(train_cfg.env.num_drones) if args.sweep == "n" else float(train_cfg.sim.comm.packet_loss)
+            (None if ad is not None else float(train_cfg.env.num_drones))
+            if args.sweep == "n"
+            else float(train_cfg.sim.comm.packet_loss)
         )
     for b in filter(None, args.baselines.split(",")):
         methods[b] = lambda cfg, b=b: make_baseline(b, cfg.sim)

@@ -31,7 +31,8 @@ class CircleSwapTask(GoalTask):
 
     def __init__(self, cfg: DictConfig, sim: SwarmSim) -> None:
         super().__init__(cfg, sim)
-        N = sim.num_drones
+        N = self.max_active  # largest swarm this task will ever place on the circle
+        self.sep = float(cfg.spawn_min_separation)
         bmin, bmax = sim.world.bounds_min, sim.world.bounds_max
         self.center_xy = 0.5 * (bmin[:2] + bmax[:2])
         self.r_lo, self.r_hi = (float(x) for x in cfg.circle_radius_range)
@@ -43,16 +44,18 @@ class CircleSwapTask(GoalTask):
             raise ValueError(
                 f"circle for N={N} needs R >= {self.r_min_n:.2f} m but the arena allows {self.r_cap:.2f} m"
             )
-        self.angles = 2 * math.pi * torch.arange(N, device=sim.device, dtype=torch.float32) / N  # [N]
+        self.index = torch.arange(sim.num_drones, device=sim.device, dtype=torch.float32)  # [N]
 
-    def sample_episode(self, sim: SwarmSim) -> tuple[Tensor, Tensor]:
-        """Circle spawns and antipodal goals, ``[E, N, 3]`` each."""
+    def sample_episode(self, sim: SwarmSim, counts: Tensor) -> tuple[Tensor, Tensor]:
+        """Circle spawns and antipodal goals for ``counts[e]`` drones per world, ``[E, N, 3]`` each."""
         E, g, dev = sim.num_envs, sim.gen, sim.device
+        n = counts.float().clamp(min=2.0)[:, None]  # [E, 1]
         r = self.r_lo + (self.r_hi - self.r_lo) * torch.rand(E, 1, generator=g, device=dev)
-        r = r.clamp(min=self.r_min_n, max=self.r_cap)
+        r_min = self.sep / (2 * torch.sin(math.pi / n))
+        r = torch.maximum(r, r_min).clamp(max=self.r_cap)
         h = self.h_lo + (self.h_hi - self.h_lo) * torch.rand(E, 1, generator=g, device=dev)
         phase = 2 * math.pi * torch.rand(E, 1, generator=g, device=dev)
-        ang = phase + self.angles[None, :]  # [E, N]
+        ang = phase + 2 * math.pi * self.index[None, :] / counts.float().clamp(min=1.0)[:, None]  # [E, N]
         offset = torch.stack([r * torch.cos(ang), r * torch.sin(ang)], dim=-1)  # [E, N, 2]
         z = h.expand_as(ang)[..., None]
         spawn = torch.cat([self.center_xy + offset, z], dim=-1)

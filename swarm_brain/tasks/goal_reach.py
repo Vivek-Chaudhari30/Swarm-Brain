@@ -44,6 +44,6 @@ class GoalReachTask(GoalTask):
             clearance=self.clearance,
         )
 
-    def sample_episode(self, sim: SwarmSim) -> tuple[Tensor, Tensor]:
+    def sample_episode(self, sim: SwarmSim, counts: Tensor) -> tuple[Tensor, Tensor]:
         """Independent grid samples for spawns and goals, ``[E, N, 3]`` each."""
         return self._sample(sim), self._sample(sim)

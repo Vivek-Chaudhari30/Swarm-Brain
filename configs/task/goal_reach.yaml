@@ -1,4 +1,5 @@
 name: goal_reach
+active_drones: null              # [lo, hi] = random active swarm size per episode (randomized-N training)
 episode_length: 400     # policy steps (20 s at 20 Hz) [A]
 goal_radius: 0.1        # m, reached when within [A]
 spawn_min_separation: 0.3   # m, guaranteed by the jittered spawn grid

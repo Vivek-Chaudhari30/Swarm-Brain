@@ -129,3 +129,76 @@ which fits the collapse at N ≥ 16.
 2. Train with packet loss and observation noise, so it relies on perception rather than conventions.
 3. Turn on the safety-ellipsoid near-miss penalty.
 4. Train more seeds at N=8 to check that this failure is systematic.
+
+## 2026-11-30 — sweep: circle_swap, N
+- Command: `python -m swarm_brain.eval.scaling --checkpoint runs/2026-11-30_21-40-19_exp_circle_swap_randn_4_32/checkpoints/latest.pt --task circle_swap --sweep n --values 4,8,16,32,64 --num_envs 256 --baselines rvo --device mps --name randn_n_sweep --log docs/experiments.md`
+- Git: 60103d9 (dirty); device mps; 256 episodes per point and method, seed 12345; outputs `runs/sweep_2026-11-30_21-51-44_randn_n_sweep`; plot `runs/sweep_2026-11-30_21-51-44_randn_n_sweep/n.png`
+- Cells: success / fraction of drones that collided / collisions per drone-minute / mean time to goal
+
+| num_drones | mappo (trained N=4-32) success / collided / coll/min / ttg | rvo success / collided / coll/min / ttg |
+|---|---|---|
+| 4 | 0.976 / 0.024 / 0.267 / 5.1s | 1.000 / 0.000 / 0.000 / 4.5s |
+| 8 | 0.954 / 0.046 / 0.482 / 5.1s | 0.999 / 0.001 / 0.011 / 4.8s |
+| 16 | 0.948 / 0.052 / 0.534 / 5.1s | 0.985 / 0.015 / 0.148 / 5.3s |
+| 32 | 0.859 / 0.141 / 1.418 / 5.3s | 0.958 / 0.042 / 0.364 / 6.0s |
+| 64 | 0.684 / 0.316 / 2.427 / 7.6s | 0.910 / 0.090 / 0.573 / 8.4s |
+
+## 2026-11-30 — sweep: circle_swap, packet loss (N=8)
+- Command: `python -m swarm_brain.eval.scaling --checkpoint runs/2026-11-30_21-40-19_exp_circle_swap_randn_4_32/checkpoints/latest.pt --task circle_swap --sweep loss --values 0,0.1,0.2,0.3,0.4,0.5 --num_drones 8 --num_envs 256 --baselines rvo --device mps --name randn_loss_sweep --log docs/experiments.md`
+- Git: 60103d9 (dirty); device mps; 256 episodes per point and method, seed 12345; outputs `runs/sweep_2026-11-30_21-53-16_randn_loss_sweep`; plot `runs/sweep_2026-11-30_21-53-16_randn_loss_sweep/loss.png`
+- Cells: success / fraction of drones that collided / collisions per drone-minute / mean time to goal
+
+| packet_loss | mappo (trained N=4-32) success / collided / coll/min / ttg | rvo success / collided / coll/min / ttg |
+|---|---|---|
+| 0 | 0.954 / 0.046 / 0.482 / 5.1s | 0.999 / 0.001 / 0.011 / 4.8s |
+| 0.1 | 0.954 / 0.046 / 0.477 / 5.1s | 0.995 / 0.005 / 0.058 / 4.8s |
+| 0.2 | 0.951 / 0.049 / 0.515 / 5.1s | 0.979 / 0.021 / 0.258 / 4.8s |
+| 0.3 | 0.951 / 0.049 / 0.516 / 5.1s | 0.931 / 0.069 / 0.865 / 4.7s |
+| 0.4 | 0.960 / 0.040 / 0.417 / 5.1s | 0.830 / 0.170 / 2.292 / 4.7s |
+| 0.5 | 0.956 / 0.044 / 0.465 / 5.1s | 0.694 / 0.306 / 4.538 / 4.6s |
+
+## 2026-11-30 — sweep: circle_swap, packet loss (N=32)
+- Command: `python -m swarm_brain.eval.scaling --checkpoint runs/2026-11-30_21-40-19_exp_circle_swap_randn_4_32/checkpoints/latest.pt --task circle_swap --sweep loss --values 0,0.3,0.5 --num_drones 32 --num_envs 256 --baselines  --device mps --name randn_loss_sweep_n32 --log docs/experiments.md`
+- Git: 60103d9 (dirty); device mps; 256 episodes per point and method, seed 12345; outputs `runs/sweep_2026-11-30_21-53-58_randn_loss_sweep_n32`; plot `runs/sweep_2026-11-30_21-53-58_randn_loss_sweep_n32/loss.png`
+- Cells: success / fraction of drones that collided / collisions per drone-minute / mean time to goal
+
+| packet_loss | mappo (trained N=4-32) success / collided / coll/min / ttg |
+|---|---|
+| 0 | 0.859 / 0.141 / 1.418 / 5.3s |
+| 0.3 | 0.855 / 0.145 / 1.466 / 5.3s |
+| 0.5 | 0.842 / 0.158 / 1.620 / 5.3s |
+
+### 2026-11-30 — Randomized-N training: interpretation
+Training run `runs/2026-11-30_21-40-19_exp_circle_swap_randn_4_32`:
+- Command: `python scripts/train.py name=exp_circle_swap_randn_4_32 device=mps task=circle_swap env.num_envs=64 env.num_drones=32 "task.active_drones=[4,32]" algo.total_agent_steps=30000000 logging.log_interval=10`
+- Each world has 32 drone slots; each episode activates `n ~ U{4..32}` of them, and the rest are inactive
+  (not alive). The 30M budget counts slot-steps, so the policy got about 18M agent-steps of real experience.
+  Seed 0, MPS, 668 s.
+- Training success was 0.53 / 0.76 / 0.94 at 6M / 16M / 30M slot-steps and **still rising when the LR schedule
+  reached zero**, so the run is under-trained.
+
+Success on circle_swap: same seed (12345), 256 episodes per point, identical episodes for every method.
+
+| N | MAPPO trained N=8 | MAPPO trained N=4–32 | RVO | APF |
+|---|---|---|---|---|
+| 4 | 1.000 | 0.976 | 1.000 | 1.000 |
+| 8 | 1.000 | 0.954 | 0.999 | 0.984 |
+| 16 | 0.842 | **0.948** | 0.985 | 0.966 |
+| 32 | 0.585 | **0.859** | 0.958 | 0.646 |
+| 64 (never trained) | 0.541 | **0.684** | 0.910 | 0.105 |
+
+Plot: `docs/figures/exp_randn_vs_fixed_n.png`.
+
+- Randomized N fixes most of the large-N collapse: +0.11 at N=16, +0.27 at N=32, and +0.14 at N=64, which is
+  outside the training range.
+- It costs about 0.03–0.05 at N=4–8, where the N=8 specialist is perfect. The collisions per drone-minute
+  show the same trade-off.
+- It still trails RVO at every N. The gap is 0.10 at N=32 and 0.23 at N=64.
+- Packet-loss robustness is kept. At N=8, success stays between 0.951 and 0.960 from 0 to 50% loss. At N=32 it
+  goes 0.859, 0.855, 0.842 at 0, 30 and 50% loss. Plot: `docs/figures/exp_randn_loss_sweep.png`.
+- Caveats: one seed, under-trained, and the budget is about the same as the N=8 run in slot-steps but smaller
+  in real agent-steps.
+- Cheap next steps:
+  1. Train 2–3× longer.
+  2. Weight the N distribution toward small N, or mix in fixed N=8 worlds, to recover small-N performance.
+  3. Turn on the near-miss penalty.
