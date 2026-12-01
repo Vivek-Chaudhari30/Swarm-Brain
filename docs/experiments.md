@@ -202,3 +202,88 @@ Plot: `docs/figures/exp_randn_vs_fixed_n.png`.
   1. Train 2–3× longer.
   2. Weight the N distribution toward small N, or mix in fixed N=8 worlds, to recover small-N performance.
   3. Turn on the near-miss penalty.
+
+## 2026-11-30 — sweep: circle_swap, N
+- Command: `python -m swarm_brain.eval.scaling --checkpoint runs/2026-11-30_21-56-19_exp_circle_swap_randn_4_32_90m/checkpoints/latest.pt --task circle_swap --sweep n --values 4,8,16,32,64 --num_envs 256 --baselines  --device mps --name randn90_n_sweep --log docs/experiments.md`
+- Git: cfcb332 (dirty); device mps; 256 episodes per point and method, seed 12345; outputs `runs/sweep_2026-11-30_22-30-08_randn90_n_sweep`; plot `runs/sweep_2026-11-30_22-30-08_randn90_n_sweep/n.png`
+- Cells: success / fraction of drones that collided / collisions per drone-minute / mean time to goal
+
+| num_drones | mappo (trained N=4-32) success / collided / coll/min / ttg |
+|---|---|
+| 4 | 0.998 / 0.002 / 0.022 / 5.0s |
+| 8 | 0.989 / 0.011 / 0.125 / 4.9s |
+| 16 | 0.997 / 0.003 / 0.032 / 4.9s |
+| 32 | 0.984 / 0.016 / 0.164 / 5.1s |
+| 64 | 0.795 / 0.205 / 1.675 / 7.4s |
+
+## 2026-11-30 — sweep: circle_swap, packet loss (N=8)
+- Command: `python -m swarm_brain.eval.scaling --checkpoint runs/2026-11-30_21-56-19_exp_circle_swap_randn_4_32_90m/checkpoints/latest.pt --task circle_swap --sweep loss --values 0,0.1,0.2,0.3,0.4,0.5 --num_drones 8 --num_envs 256 --baselines  --device mps --name randn90_loss_n8 --log docs/experiments.md`
+- Git: cfcb332 (dirty); device mps; 256 episodes per point and method, seed 12345; outputs `runs/sweep_2026-11-30_22-30-26_randn90_loss_n8`; plot `runs/sweep_2026-11-30_22-30-26_randn90_loss_n8/loss.png`
+- Cells: success / fraction of drones that collided / collisions per drone-minute / mean time to goal
+
+| packet_loss | mappo (trained N=4-32) success / collided / coll/min / ttg |
+|---|---|
+| 0 | 0.989 / 0.011 / 0.125 / 4.9s |
+| 0.1 | 0.988 / 0.012 / 0.135 / 4.9s |
+| 0.2 | 0.994 / 0.006 / 0.070 / 4.9s |
+| 0.3 | 0.993 / 0.007 / 0.081 / 4.9s |
+| 0.4 | 0.992 / 0.008 / 0.092 / 4.9s |
+| 0.5 | 0.995 / 0.005 / 0.054 / 5.0s |
+
+## 2026-11-30 — sweep: circle_swap, packet loss (N=32)
+- Command: `python -m swarm_brain.eval.scaling --checkpoint runs/2026-11-30_21-56-19_exp_circle_swap_randn_4_32_90m/checkpoints/latest.pt --task circle_swap --sweep loss --values 0,0.3,0.5 --num_drones 32 --num_envs 256 --baselines  --device mps --name randn90_loss_n32 --log docs/experiments.md`
+- Git: cfcb332 (dirty); device mps; 256 episodes per point and method, seed 12345; outputs `runs/sweep_2026-11-30_22-30-37_randn90_loss_n32`; plot `runs/sweep_2026-11-30_22-30-37_randn90_loss_n32/loss.png`
+- Cells: success / fraction of drones that collided / collisions per drone-minute / mean time to goal
+
+| packet_loss | mappo (trained N=4-32) success / collided / coll/min / ttg |
+|---|---|
+| 0 | 0.984 / 0.016 / 0.164 / 5.1s |
+| 0.3 | 0.972 / 0.028 / 0.302 / 5.1s |
+| 0.5 | 0.923 / 0.077 / 0.836 / 5.1s |
+
+## 2026-11-30 — sweep: circle_swap, packet loss (N=32)
+- Command: `python -m swarm_brain.eval.scaling --task circle_swap --sweep loss --values 0,0.3,0.5 --num_drones 32 --num_envs 256 --baselines rvo --device mps --name rvo_loss_n32 --log docs/experiments.md`
+- Git: cfcb332 (dirty); device mps; 256 episodes per point and method, seed 12345; outputs `runs/sweep_2026-11-30_22-30-59_rvo_loss_n32`; plot `runs/sweep_2026-11-30_22-30-59_rvo_loss_n32/loss.png`
+- Cells: success / fraction of drones that collided / collisions per drone-minute / mean time to goal
+
+| packet_loss | rvo success / collided / coll/min / ttg |
+|---|---|
+| 0 | 0.958 / 0.042 / 0.364 / 6.0s |
+| 0.3 | 0.728 / 0.272 / 2.965 / 5.7s |
+| 0.5 | 0.508 / 0.492 / 6.798 / 5.4s |
+
+### 2026-11-30 — Randomized-N training, 3× longer (90M slot-steps): interpretation
+Training run `runs/2026-11-30_21-56-19_exp_circle_swap_randn_4_32_90m`. Same command as the 30M run except
+`algo.total_agent_steps=90000000` and `logging.log_interval=20`, so the linear LR decay is 3× slower too. Seed 0,
+MPS, 2015 s, about 43k slot-steps/s. Training success was 0.93 at 14M, 0.96 at 54M and 0.98–0.99 from 67M on.
+
+Success / collisions per drone-minute on circle_swap: seed 12345, 256 identical episodes per point.
+
+| N | MAPPO N=8, 30M | MAPPO N=4–32, 30M | **MAPPO N=4–32, 90M** | RVO | APF |
+|---|---|---|---|---|---|
+| 4 | 1.000 / 0.00 | 0.976 / 0.27 | **0.998 / 0.02** | 1.000 / 0.00 | 1.000 / 0.00 |
+| 8 | 1.000 / 0.00 | 0.954 / 0.48 | **0.989 / 0.12** | 0.999 / 0.01 | 0.984 / 0.00 |
+| 16 | 0.842 / 1.79 | 0.948 / 0.53 | **0.997 / 0.03** | 0.985 / 0.15 | 0.966 / 0.00 |
+| 32 | 0.585 / 5.37 | 0.859 / 1.42 | **0.984 / 0.16** | 0.958 / 0.36 | 0.646 / 0.00 |
+| 64 (never trained) | 0.541 / 4.26 | 0.684 / 2.43 | **0.795 / 1.67** | 0.910 / 0.57 | 0.105 / 0.00 |
+
+Packet loss, success (0 / 30 / 50% loss):
+
+| | N=8 | N=32 |
+|---|---|---|
+| MAPPO N=4–32, 90M | 0.989 / 0.993 / 0.995 | 0.984 / 0.972 / 0.923 |
+| RVO | 0.999 / 0.931 / 0.694 | 0.958 / 0.728 / 0.508 |
+
+Plots: `docs/figures/exp_randn_vs_fixed_n.png` (all policies) and `docs/figures/exp_randn90_loss_sweep.png`.
+
+- **Inside the training range (N=4–32) the longer run has closed the gap.** It beats RVO at N=16 (0.997 vs
+  0.985) and N=32 (0.984 vs 0.958), with fewer collisions per drone-minute. It is within about 0.01 of RVO at
+  N=4–8. Most of the small-N regression from the 30M run is gone.
+- **Under packet loss it is far ahead of RVO.** At N=32 and 50% loss: 0.923 vs 0.508.
+- **N=64 (2× the largest training size) is still the weak point:** 0.795 vs RVO's 0.910. That is better than
+  the 30M run (0.684). The N=64 circle is also forced to a larger radius than training ever saw.
+- **Caveats:**
+  - Single seed, so the ±0.01 differences at N=4–8 are within noise. More seeds are needed before claiming wins.
+  - The RVO gains were tuned on circle_swap at N=8 and 32, but not tuned against loss.
+  - Training range 4–32 means "train on 8, generalize to 4–64" is not what this run tests. It answers how far
+    randomized-N training goes.
